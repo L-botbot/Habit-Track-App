@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Daily</title>
+<meta name="claude:search" content="A bare-bones daily habit tracker for stretching, workouts, piano and Mandarin. Tick boxes to unlock the next task and your rewards, build a stacking day streak with a multiplier, and log gym sets with expandable form notes. Dark, minimal, phone-first checklist in the style of a gamified streak app.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Daily">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#f2f2f2;--dim:#777;--line:#232323;--a:#ff5b2e;--hot:#ffd23f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.45 system-ui,-apple-system,sans-serif;overflow-x:clip;max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 90px)}
+button,input{font:inherit;color:inherit}
+button{background:none;border:1px solid #333;border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer}
+[hidden]{display:none!important}
+.dim{color:var(--dim)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#bar{position:fixed;top:0;left:0;height:4px;width:0;background:var(--a);transition:width .45s cubic-bezier(.2,1.2,.4,1);z-index:5}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:6px 0 4px}
+#date{font-size:13px;color:var(--dim)}
+#sl{display:flex;align-items:baseline;gap:8px}
+#streak{font-size:56px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#streak.risk{color:var(--a);animation:pulse 1.1s infinite}
+#mult{font-size:18px;font-weight:700;color:var(--hot)}
+#sub{font-size:13px;color:var(--dim);margin-top:4px}
+#sub b{color:var(--a)}
+.stack{display:flex;flex-direction:column-reverse;gap:3px}
+.row{display:flex;gap:3px}
+.row i{display:block;width:11px;height:11px;border-radius:2px;background:var(--c)}
+.row i.big{border-radius:50%}
+.row i.rest{background:none;box-shadow:inset 0 0 0 2px var(--c)}
+.row i.p{background:none;box-shadow:inset 0 0 0 1px #555}
+.more{font-size:11px;color:var(--dim);text-align:right}
+#lost{color:var(--a);margin:8px 0 0;font-size:14px}
+@keyframes pulse{50%{opacity:.45}}
+</style>
+<div id="bar"></div>
+<header>
+  <div>
+    <div id="date"></div>
+    <div id="sl"><span id="streak">0</span><span class="dim">day streak</span><span id="mult"></span></div>
+    <div id="sub"></div>
+  </div>
+  <div id="stackwrap"></div>
+</header>
+<div id="lost" hidden></div>
+
+<style>
+h2{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;letter-spacing:.04em;margin:0;padding:28px 0 6px;color:var(--dim)}
+h2 .ct{font-weight:400;color:var(--dim)}
+section.done h2,section.done h2 .ct{color:var(--a)}
+section.flash h2{animation:hflash .7s}
+@keyframes hflash{0%{background:var(--a);color:#000}100%{background:none}}
+.lockmsg{display:none;color:var(--a);padding:10px 0 0;font-size:14px}
+section.locked .lockmsg{display:block}
+section.locked .body{opacity:.22;pointer-events:none;filter:grayscale(1)}
+section.waived .body{opacity:.45}
+.ex{padding:0 0 10px}
+.ex.one{display:flex;align-items:center;gap:12px;padding:3px 0}
+.ex.one details{flex:1}
+summary{list-style:none;display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 0;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+.dose{color:var(--dim);white-space:nowrap;font-size:14px}
+.how{font-size:14px;color:#bbb;padding:0 0 8px}
+.how p{margin:0 0 6px}
+.how b{color:var(--ink);font-weight:600}
+.nm{transition:color .2s}
+.ex.done .nm{color:#666;text-decoration:line-through;text-decoration-color:var(--a);text-decoration-thickness:2px}
+.ex.flash{animation:exflash .7s}
+@keyframes exflash{0%{background:rgba(255,91,46,.35)}100%{background:none}}
+.sets{display:flex;align-items:center;gap:8px}
+.wt{width:60px;margin-left:auto;background:none;border:0;border-bottom:1px solid #333;border-radius:0;padding:9px 4px;font-size:16px;text-align:center}
+.sw{width:44px;padding:0;border:0;color:#555;font-size:20px}
+.cb{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:44px;margin:0;border:2px solid #444;border-radius:8px;background:#0b0b0b;position:relative;cursor:pointer;transition:background .12s,border-color .12s}
+.cb:checked{background:var(--a);border-color:var(--a)}
+.cb:checked::after{content:"";position:absolute;left:13px;top:5px;width:10px;height:20px;border:solid #000;border-width:0 4px 4px 0;transform:rotate(45deg)}
+.cb:disabled{opacity:.25}
+.cb.pop{animation:pop .4s cubic-bezier(.2,1.8,.4,1)}
+@keyframes pop{0%{transform:scale(.7)}55%{transform:scale(1.2)}100%{transform:scale(1)}}
+.spark{position:fixed;width:6px;height:6px;border-radius:1px;background:var(--hot);pointer-events:none;z-index:9;animation:spark .5s ease-out forwards}
+@keyframes spark{from{transform:translate(-50%,-50%)}to{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(.2);opacity:0}}
+.opt{display:flex;align-items:center;gap:12px;padding:6px 0;cursor:pointer}
+.opt small{color:var(--dim);font-size:13px;margin-left:6px}
+.tabs{display:flex;gap:18px;margin:6px 0 6px}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 0;color:#666}
+.tabs button.on{border-bottom-color:var(--ink);color:var(--ink)}
+.tabs button.fin{color:var(--a)}
+.tabs button.on.fin{border-bottom-color:var(--a)}
+.bonus{font-size:13px;color:var(--dim);padding:16px 0 0}
+.alt{padding-top:14px}
+.tm{margin-left:auto;font-variant-numeric:tabular-nums}
+.tm{border-color:#2a2a2a;color:#999;font-size:14px}
+.tm.on{border-color:var(--a);color:var(--a)}
+</style>
+
+<section id="s-stretch">
+  <h2><span>STRETCH</span><span class="ct"></span></h2>
+  <div class="body" id="stretch-list"></div>
+</section>
+
+<section id="s-move">
+  <h2><span>MOVE</span><span class="ct"></span></h2>
+  <div class="lockmsg">Locked until every stretch is checked.</div>
+  <div class="body">
+    <div class="tabs"><button data-tab="A">Gym A</button><button data-tab="B">Gym B</button><button data-tab="H">Home</button></div>
+    <div class="wo" data-wo="A"></div>
+    <div class="wo" data-wo="B"></div>
+    <div class="wo" data-wo="H"></div>
+    <div class="alt">
+    <label class="opt"><input type="checkbox" class="cb" data-id="ride"><span>Ski / bike / ride</span></label>
+    <label class="opt"><input type="checkbox" class="cb" data-id="rest"><span>Rest day<small id="left-rest"></small></span></label>
+    <label class="opt"><input type="checkbox" class="cb" data-id="big"><span>High activity day<small id="left-big"></small></span></label>
+    </div>
+  </div>
+</section>
+
+<section id="s-practice">
+  <h2><span>PRACTICE</span><span class="ct"></span></h2>
+  <div class="body">
+    <label class="opt"><input type="checkbox" class="cb" data-id="piano"><span>Piano</span><button class="tm" id="t-piano" data-t="piano" type="button">Start 15:00</button></label>
+    <label class="opt"><input type="checkbox" class="cb" data-id="mandarin"><span>Mandarin</span></label>
+  </div>
+</section>
+
+<style>
+#rw{list-style:none;margin:0;padding:6px 0}
+#rw li{display:flex;align-items:center;gap:10px;padding:2px 0;color:#555}
+#s-rew.done #rw li{color:var(--ink)}
+#rw button{margin-left:auto;border:0;color:#555;min-height:36px}
+#rf input{width:100%;background:none;border:0;border-bottom:1px solid #2a2a2a;padding:10px 0;font-size:16px}
+footer{display:flex;gap:8px;flex-wrap:wrap;padding:30px 0 0;font-size:13px;color:var(--dim);align-items:center}
+footer button{font-size:13px;color:var(--dim);border:0;text-decoration:underline}
+#io{width:100%;height:120px;background:#0d0d0d;border:1px solid #333;border-radius:6px;color:var(--ink);font:12px monospace;padding:8px;margin-top:8px}
+#rest{position:fixed;left:0;right:0;bottom:0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);background:#111;border-top:2px solid var(--a);text-align:center;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;transform:translateY(110%);transition:transform .25s;z-index:8}
+#rest.on{transform:none}
+#rest.go{background:var(--a);color:#000}
+#rest small{display:block;font-size:12px;font-weight:400;color:var(--dim)}
+#win{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.93);display:none;place-items:center;text-align:center}
+#win.on{display:grid}
+#win canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#win .in{position:relative;padding:20px}
+#win .t{font-size:40px;font-weight:900;line-height:1.05;letter-spacing:.02em;animation:pop .5s cubic-bezier(.2,1.8,.4,1)}
+#win .n{font-size:96px;font-weight:900;line-height:1;margin:18px 0 4px;display:inline-block;font-variant-numeric:tabular-nums}
+#win .n.bump{color:var(--a);animation:bump .6s cubic-bezier(.2,1.9,.4,1)}
+@keyframes bump{0%{transform:scale(1)}45%{transform:scale(1.6)}100%{transform:scale(1)}}
+#win .stack{align-items:center;margin:20px 0}
+#win .row i{width:18px;height:18px}
+#win .row i.new{animation:drop .6s .9s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes drop{0%{transform:translateY(-140px) scale(1.6);opacity:0}100%{transform:none;opacity:1}}
+#win .rw{color:var(--hot);margin-top:14px;font-size:15px}
+#win .ml{color:var(--hot);font-size:22px;font-weight:800;margin-top:10px;animation:pop .5s 1.2s cubic-bezier(.2,1.8,.4,1) both}
+</style>
+
+<section id="s-rew">
+  <h2><span>REWARDS</span><span class="ct"></span></h2>
+  <ul id="rw"></ul>
+  <form id="rf"><input id="ri" placeholder="+ add a reward (dessert, gaming…)" enterkeyhint="done" autocomplete="off"></form>
+</section>
+
+<footer>
+  <span>Day rolls over at 3 am.</span>
+  <button id="bk" type="button">Backup</button><button id="rs" type="button">Restore</button>
+  <div id="iobox" hidden style="width:100%"><textarea id="io" spellcheck="false"></textarea><button id="iogo" type="button">Load this backup</button> <span id="iomsg"></span></div>
+</footer>
+
+<div id="rest"></div>
+<div id="win"><canvas id="cv"></canvas><div class="in" id="wi"></div></div>
+
+<script>
+{
+const D = {"stretch":[{"id":"st-couch","n":"Couch Stretch","d":"60 s / side","s":1,"why":"Opens hip flexors shortened by sitting and cycling. Tight hip flexors tip the pelvis forward and load the low back.","cues":"Back knee on a cushion against a wall or couch, shin up the wall. Squeeze the back leg's glute and tuck the pelvis under. Stay tall.","avoid":"Arching the low back to fake more stretch.","tall":"If it's too intense, move the back knee further from the wall."},{"id":"st-pec","n":"Doorway Pec Stretch","d":"45 s / side","s":1,"why":"Opens the chest that desk work rounds forward. Pairs with face pulls and rows.","cues":"Forearm on the door frame, elbow at shoulder height. Step through gently. Ribs down.","avoid":"Shrugging. If your hand tingles, lower the arm."},{"id":"st-book","n":"Thoracic Open Book","d":"8 / side","s":1,"why":"Restores mid-back rotation that stiffens from sitting. Useful for skiing too.","cues":"Lie on your side, knees bent 90° and stacked. Sweep the top arm open across your body, eyes follow the hand. Exhale at the end.","avoid":"Letting the knees separate; then your low back does the twisting."},{"id":"st-ham","n":"Hamstring Stretch","d":"45 s / side","s":1,"why":"Long legs plus sitting means tight hamstrings, which tug on the low back.","cues":"Heel on a low step, leg straight, toes up. Hinge forward at the hips with a flat back.","avoid":"Rounding your back to reach your toes."},{"id":"st-calf","n":"Calf Stretch","d":"45 s / side","s":1,"why":"Ankle mobility lets knees track properly in squats and ski boots.","cues":"Hands on a wall, back heel down, toes forward. Hold with the knee straight, then bend the knee to reach the lower calf.","avoid":"Back foot turned out."},{"id":"st-9090","n":"90/90 Hip Switches","d":"8 / side","s":1,"why":"Hip rotation. Stiff hips push twisting stress down into the knees.","cues":"Sit with both knees bent 90°, one in front and one to the side. Rotate both knees to the other side and back. Hands behind for support, chest tall.","avoid":"Forcing it. Go slow."}],"A":[{"v":[{"id":"a-goblet","n":"Goblet Squat","d":"3 × 8–10","s":3,"why":"Quads and core. Holding the weight at your chest keeps the torso upright and protects the low back.","cues":"Dumbbell vertical at your chest, elbows pointing down. Sit down between your heels, knees tracking over toes. Whole foot stays planted.","avoid":"Heels lifting or chest collapsing forward.","tall":"Long femurs make you fold forward. Put your heels on small plates or a wedge to stay upright.","w":1},{"id":"a-heelgoblet","n":"Heels-Elevated Goblet Squat","d":"3 × 8–10","s":3,"why":"More quad, more upright torso. Easier for long femurs.","cues":"Same as the goblet squat with heels on 2.5–5 lb plates or a wedge.","avoid":"Knees caving as you go deeper.","w":1},{"id":"a-boxsquat","n":"Goblet Box Squat","d":"3 × 8–10","s":3,"why":"Teaches controlled depth. Kind to the knees.","cues":"Goblet squat down to a box at about knee height. Touch it lightly, don't plop down, then stand.","avoid":"Rocking back onto the box to get up.","tall":"Use a taller box so your hips stay at or above knee height.","w":1},{"id":"a-hack","n":"Hack Squat","d":"3 × 8–10","s":3,"why":"Machine squat. Heavy quads with your back supported.","cues":"Feet mid-platform, shoulder-width. Lower under control, push through the whole foot.","avoid":"Heels lifting, or going deeper than your back can stay on the pad.","w":1}]},{"v":[{"id":"a-pulldown","n":"Lat Pulldown","d":"3 × 10–12","s":3,"why":"Lats. Builds back width and gives the spine a good stretch at the top.","cues":"Thigh pad snug. Lean back slightly and pull the bar to your upper chest, elbows down and back. Let it rise slowly to a full stretch.","avoid":"Pulling behind the neck or swinging your body.","tall":"You may need to set the thigh pad high or kneel to get a full stretch at the top.","w":1},{"id":"a-1armpd","n":"Single-Arm Cable Pulldown","d":"3 × 10–12 / arm","s":3,"why":"Lats one side at a time, with a bigger stretch.","cues":"Kneel or sit under the cable. Pull your elbow down to your side, let it rise to a full stretch.","avoid":"Twisting your torso to pull.","w":1},{"id":"a-asspullup","n":"Assisted Pull-Up","d":"3 × 6–10","s":3,"why":"Real pull-up pattern, scaled down to your level.","cues":"Shoulder-width grip. Pull your chest toward the bar, lower to a full hang under control.","avoid":"Half reps or kicking.","w":1}]},{"v":[{"id":"a-legcurl","n":"Seated Leg Curl","d":"3 × 10–12","s":3,"why":"Hamstrings. Strong hamstrings protect the knee (ACL) and balance quad-heavy biking.","cues":"Line up your knee with the machine's pivot. Ankle pad just above your heels. Curl fully, then lower over 2–3 s.","avoid":"Hips lifting off the seat.","tall":"Slide the back pad all the way back so your knees line up with the pivot.","w":1},{"id":"a-lyingcurl","n":"Lying Leg Curl","d":"3 × 10–12","s":3,"why":"Hamstrings from a slightly different angle than seated.","cues":"Hips pressed into the pad, curl fully, 3 s on the way down.","avoid":"Hips popping up.","w":1},{"id":"a-ballcurl","n":"Stability-Ball Leg Curl","d":"3 × 10","s":3,"why":"Hamstrings and glutes working together.","cues":"On your back with heels on the ball. Lift your hips, roll the ball in, roll it out slowly.","avoid":"Hips dropping during the curl."},{"id":"a-nordic","n":"Nordic Curl (lowering only)","d":"3 × 3–5","s":3,"why":"Hamstring strength from slow lowering. Strong evidence for preventing hamstring injuries.","cues":"Kneel with ankles anchored. Lower your body forward as slowly as you can, catch yourself with your hands, push back up.","avoid":"Bending at the hips. Keep a straight line from knee to shoulder."}]},{"v":[{"id":"a-bss","n":"Bulgarian Split Squat","d":"3 × 8–10 / leg","s":3,"why":"Knee stability. One leg at a time irons out imbalances and builds the small stabilizers around the knee.","cues":"Rear foot laces-down on a bench. Drop the back knee straight down, drive up through the front foot's midfoot. A slight forward lean works the glutes more.","avoid":"Front knee caving in, or bouncing off the back leg.","tall":"You need a longer stance than most people. Use a lower bench if the back hip pulls too hard.","w":1},{"id":"a-revlunge","n":"Reverse Lunge","d":"3 × 8–10 / leg","s":3,"why":"Single-leg strength that's easier on the knees than forward lunges.","cues":"Step back, drop the back knee toward the floor, drive up through the front foot.","avoid":"Front knee caving in.","w":1},{"id":"a-stepup","n":"High Step-Up","d":"3 × 8 / leg","s":3,"why":"Single-leg strength through a big range of motion.","cues":"Box at about knee height. Drive up through the top foot only; the bottom foot just goes along. Lower slowly.","avoid":"Pushing off the bottom leg.","tall":"Long legs suit a higher box than most people use.","w":1},{"id":"a-cossack","n":"Cossack Squat","d":"3 × 6 / side","s":3,"why":"Side-to-side hip mobility plus single-leg strength. Very ski-specific.","cues":"Wide stance. Sit into one hip, other leg straight with toes up. Heel of the bent leg stays down, chest tall.","avoid":"Knee caving in, or rounding to get lower. Hold a light weight in front as a counterweight.","w":1}]},{"v":[{"id":"a-latraise","n":"DB Lateral Raise","d":"3 × 12–15","s":3,"why":"Side shoulders. Shoulder width and joint health.","cues":"Slight bend in the elbows. Raise out to the side to shoulder height, leading with the elbows. 2 s on the way down.","avoid":"Shrugging or swinging. Keep it light.","w":1},{"id":"a-cablelat","n":"Cable Lateral Raise","d":"3 × 12–15 / arm","s":3,"why":"Constant tension through the whole raise.","cues":"Cable at the low setting, handle across your body. Raise out to shoulder height.","avoid":"Shrugging.","w":1},{"id":"a-leanlat","n":"Lean-Away Lateral Raise","d":"3 × 12 / arm","s":3,"why":"Harder at the bottom of the range, where regular raises are easy.","cues":"Hold a post and lean away. Raise the dumbbell out to the side.","avoid":"Swinging the weight.","w":1}]}],"B":[{"v":[{"id":"b-legpress","n":"Leg Press","d":"3 × 10–12","s":3,"why":"Quads and knees. Builds the muscles that stabilize the kneecap without loading the low back.","cues":"Feet shoulder-width. Lower until the knees are about 90° or just before your low back peels off the pad. Push through the whole foot.","avoid":"Butt rolling up off the seat, knees caving, or locking the knees hard at the top.","tall":"Place your feet higher on the platform so your hips don't curl under at the bottom.","w":1},{"id":"b-1legpress","n":"Single-Leg Leg Press","d":"3 × 10 / leg","s":3,"why":"Fixes left/right differences with back support.","cues":"One foot in the middle of the platform. Same depth rules as the regular leg press. Use much lighter weight.","avoid":"Knee caving in.","w":1},{"id":"b-legext","n":"Leg Extension (slow)","d":"3 × 12–15","s":3,"why":"Isolates the quads, including the inner-quad muscle that steadies the kneecap.","cues":"Knee lined up with the pivot. 2 s up, squeeze, 3 s down. Moderate weight.","avoid":"Kicking the weight up fast.","w":1}]},{"v":[{"id":"b-row","n":"Seated Cable Row","d":"3 × 10–12","s":3,"why":"Mid-back. Fights desk slouch.","cues":"Chest tall, knees soft. Pull the handle to your belly button and squeeze your shoulder blades for 1 s. Reach forward and let the shoulder blades spread without rounding your low back.","avoid":"Rocking your torso back and forth to move the weight.","w":1},{"id":"b-csrow","n":"Chest-Supported DB Row","d":"3 × 10–12","s":3,"why":"Mid-back with no low-back strain.","cues":"Chest on an incline bench. Row the dumbbells toward your hips and squeeze your shoulder blades.","avoid":"Lifting your chest off the pad.","w":1},{"id":"b-1armrow","n":"Single-Arm DB Row","d":"3 × 10 / arm","s":3,"why":"Lats and mid-back one side at a time, with a big stretch.","cues":"Hand and knee on a bench, back flat. Pull the dumbbell toward your hip.","avoid":"Twisting your torso open.","w":1}]},{"v":[{"id":"b-rdl","n":"DB Romanian Deadlift","d":"3 × 8–10","s":3,"why":"Hamstrings and glutes. Balances out the quad dominance from mountain biking.","cues":"Soft knees. Push your hips back and slide the dumbbells down your thighs. Stop when your hamstrings stretch, back flat. Drive your hips forward to stand and squeeze your glutes.","avoid":"Rounding your back, or bending the knees until it turns into a squat.","tall":"Long arms let the weights go low. Stop where the hamstring stretch is, not where the weights end up.","w":1},{"id":"b-slrdl","n":"Single-Leg RDL","d":"3 × 8 / leg","s":3,"why":"Hamstrings plus balance. Great for ski stability.","cues":"Hinge on one leg, the other leg extends behind you. Hips stay square to the floor. Hold a wall if needed.","avoid":"Rotating your hip open.","w":1},{"id":"b-pullthru","n":"Cable Pull-Through","d":"3 × 12","s":3,"why":"Teaches the hip hinge and works the glutes. Easy on the back.","cues":"Rope between your legs from a low cable, face away. Hinge back, then snap your hips forward and squeeze.","avoid":"Squatting it, or pulling with your arms.","w":1},{"id":"b-backext","n":"45° Back Extension","d":"3 × 12","s":3,"why":"Glutes, hamstrings and lower-back endurance.","cues":"Pad just below your hip bones. Hinge down, come up to a straight line, squeeze the glutes.","avoid":"Overextending past straight at the top.","tall":"Set the pad low enough that you can hinge freely."}]},{"v":[{"id":"b-incline","n":"Incline DB Press","d":"3 × 8–10","s":3,"why":"Upper chest and front shoulders. Dumbbells give a deeper stretch that opens a tight chest.","cues":"Bench at about 30°. Shoulder blades back and down, feet planted. Lower to the upper chest with elbows about 45° from your body, then press up and slightly in.","avoid":"Elbows flared straight out to the sides, or bouncing at the bottom.","w":1},{"id":"b-flatdb","n":"Flat DB Press","d":"3 × 8–10","s":3,"why":"Chest strength from a different angle.","cues":"Same setup as the incline: shoulder blades pinned, elbows about 45°.","avoid":"Flaring the elbows.","w":1},{"id":"b-landmine","n":"Landmine Press","d":"3 × 10 / arm","s":3,"why":"Pressing at an angle that's very shoulder-friendly.","cues":"Half-kneeling or standing. Press the bar end up and forward, ribs down.","avoid":"Arching your back.","w":1},{"id":"b-pushup","n":"Push-Up (deficit)","d":"3 × max-2","s":3,"why":"Lets the shoulder blades move freely. Hands on DBs for deeper range.","cues":"Body in one straight line, elbows about 45°, chest between your hands.","avoid":"Hips sagging."}]},{"v":[{"id":"b-facepull","n":"Cable Face Pull","d":"3 × 12–15","s":3,"why":"Rear shoulders and upper back. Builds the small postural muscles.","cues":"Rope at face height. Pull toward your nose and split the rope apart, elbows high. Finish with hands beside your ears. Pause 1 s.","avoid":"Going heavy and leaning back. Keep it light.","w":1},{"id":"b-revpec","n":"Reverse Pec Deck","d":"3 × 12–15","s":3,"why":"Rear shoulders with nothing else helping.","cues":"Chest on the pad. Sweep your arms back with soft elbows, pause.","avoid":"Shrugging.","w":1},{"id":"b-yraise","n":"Prone Y-Raise","d":"3 × 12","s":3,"why":"Lower traps, a key posture muscle.","cues":"Chest on an incline bench, very light dumbbells. Raise your arms in a Y with thumbs up.","avoid":"Using weight that's too heavy. 2–5 lb is plenty.","w":1},{"id":"b-gympull","n":"Band Pull-Apart","d":"3 × 15","s":3,"why":"Rear shoulders, quick and portable.","cues":"Arms straight at shoulder height. Pull the band apart to your chest, return slowly.","avoid":"Shrugging."}]}],"fin":{"v":[{"id":"f-copenhagen","n":"Copenhagen Plank","d":"3 × 15–30 s / side","s":3,"why":"Inner thighs (adductors). Strong adductors mean fewer groin strains and steadier knees when skiing.","cues":"Side plank with your top leg on a bench (knee on the bench is easier, ankle is harder). Bottom leg tucked. Hips up in a straight line.","avoid":"Hips sagging."},{"id":"f-pallof","n":"Pallof Press","d":"3 × 10 / side","s":3,"why":"Anti-rotation core. Protects the back; helps hold your line on skis.","cues":"Cable at chest height, stand side-on to it. Press your hands straight out, hold 2 s, bring them back. Don't let the cable twist you.","avoid":"Rotating toward the cable.","w":1},{"id":"f-carry","n":"Farmer Carry","d":"3 × 30–40 m","s":3,"why":"Grip, core and posture under load.","cues":"Heavy dumbbells, stand tall, shoulders down and back. Short controlled steps.","avoid":"Leaning to one side or letting the shoulders round.","w":1},{"id":"f-latlunge","n":"Lateral Lunge","d":"3 × 8 / side","s":3,"why":"Side-to-side leg strength, which is how skiing moves.","cues":"Big step to the side and sit back into that hip, other leg straight, toes forward. Push back to the start.","avoid":"Knee caving in or the heel lifting.","w":1}]},"home":[{"id":"h-spanish","n":"Spanish Squat or Wall Sit","d":"3 × 30–45 s","s":3,"why":"Holding a squat loads the quads while being easy on the kneecap tendon, which builds kneecap stability.","cues":"Spanish squat: band behind your knees anchored to a post, sit back with shins vertical. Or wall sit, thighs toward parallel. Breathe.","avoid":"Knees caving in."},{"id":"h-stepdown","n":"Slow Step-Down","d":"2 × 8 / leg","s":2,"why":"Lowering slowly on one leg trains the knee tracking you need for landings and skiing.","cues":"Stand on a stair on one leg. Take 3 s to lower the other heel and tap the floor. Knee over your second toe, hips level.","avoid":"Knee diving inward or a hip dropping."},{"id":"h-tib","n":"Tibialis Raise","d":"2 × 15","s":2,"why":"Strengthens the shins to absorb impact and protect the knees. Helps with ski boot position.","cues":"Back against a wall, feet about a foot out. Lift your toes as high as you can, lower slowly.","avoid":"Bending at the hips."},{"id":"h-slbridge","n":"Single-Leg Glute Bridge","d":"2 × 10 / side","s":2,"why":"Glutes keep the knee in line from above. Counters sitting and biking.","cues":"One foot planted, other leg extended. Drive your hips up through the heel, squeeze, pause 1 s.","avoid":"Arching the low back instead of using the glute."},{"id":"h-wallslide","n":"Wall Slide","d":"2 × 10","s":2,"why":"Shoulder blade control and mid-back extension. Undoes desk posture.","cues":"Back, head and arms against the wall in a goalpost shape. Slide your arms up while keeping contact. Ribs down.","avoid":"Low back arching off the wall."},{"id":"h-pullapart","n":"Band Pull-Apart","d":"2 × 15","s":2,"why":"Rear shoulders and upper back. Like a face pull you can do at home.","cues":"Arms straight at shoulder height. Pull the band to your chest and squeeze your shoulder blades. Return slowly.","avoid":"Shrugging."},{"id":"h-chintuck","n":"Chin Tuck","d":"2 × 10 (5 s hold)","s":2,"why":"Counters forward head posture from screens. Tall people also crane down at everything.","cues":"Glide your head straight back to make a double chin, eyes level. Hold 5 s.","avoid":"Tilting your chin down instead of gliding back."},{"id":"h-deadbug","n":"Dead Bug","d":"2 × 8 / side","s":2,"why":"Core stability with the low back protected.","cues":"On your back, arms to the ceiling, knees at 90°. Slowly extend the opposite arm and leg while pressing your low back into the floor. Exhale.","avoid":"Low back lifting off the floor."}]};
+const KEY = 'daily-v1';
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+S = Object.assign({ log: {}, wt: {}, slot: {}, rewards: ['Dessert', 'Gaming / YouTube'], timers: {}, best: 0 }, S || {});
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const todayKey = () => fmt(new Date(Date.now() - 3 * 36e5));
+const shift = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return fmt(d); };
+const mmss = s => Math.floor(s / 60) + ':' + pad(s % 60);
+const T = todayKey();
+const L = S.log[T] || (S.log[T] = { c: {} });
+
+/* ---------- exercises ---------- */
+const ALL = {};
+[...D.stretch, ...D.home, ...D.fin.v, ...D.A.flatMap(s => s.v), ...D.B.flatMap(s => s.v)].forEach(e => ALL[e.id] = e);
+const ids = e => Array.from({ length: e.s }, (_, i) => e.id + '-' + i);
+const exDone = e => ids(e).every(id => L.c[id]);
+const pick = (slot, key) => slot.v[(S.slot[key] || 0) % slot.v.length];
+const cur = t => t === 'H' ? D.home : D[t].map((s, i) => pick(s, t + i));
+const woFrac = t => { const a = cur(t).flatMap(ids); return a.filter(id => L.c[id]).length / a.length; };
+const stFrac = () => D.stretch.filter(e => L.c[e.id + '-0']).length / D.stretch.length;
+const NAMES = { A: 'Gym A', B: 'Gym B', H: 'Home', ride: 'Ride', rest: 'Rest day', big: 'High activity' };
+
+function exHTML(e, slot, rest) {
+  const boxes = ids(e).map(id => `<input type="checkbox" class="cb" data-id="${id}" data-ex="${e.id}"${rest ? ' data-rest="1"' : ''} aria-label="${esc(e.n)} set">`).join('');
+  const how = `<details><summary><span class="nm">${esc(e.n)}</span><span class="dose">${esc(e.d)}</span></summary><div class="how">
+    <p><b>Why</b> ${esc(e.why)}</p><p><b>Cues</b> ${esc(e.cues)}</p><p><b>Avoid</b> ${esc(e.avoid)}</p>${e.tall ? `<p><b>Tall</b> ${esc(e.tall)}</p>` : ''}</div></details>`;
+  if (e.s === 1) return `<div class="ex one" data-ex="${e.id}">${boxes}${how}</div>`;
+  const wt = e.w ? `<input class="wt" data-w="${e.id}" inputmode="decimal" placeholder="lb" value="${esc(S.wt[e.id] || '')}" aria-label="weight">` : '';
+  const sw = slot ? `<button class="sw" data-slot="${slot}" type="button" aria-label="swap exercise">↻</button>` : '';
+  return `<div class="ex" data-ex="${e.id}">${how}<div class="sets">${boxes}${wt}${sw}</div></div>`;
+}
+function renderWO(t) {
+  let h = t === 'H' ? D.home.map(e => exHTML(e)).join('') : D[t].map((s, i) => exHTML(pick(s, t + i), t + i, true)).join('');
+  if (t !== 'H') h += `<div class="bonus">Bonus · ski finisher (optional)</div>` + exHTML(pick(D.fin, 'F'), 'F', true);
+  $(`.wo[data-wo="${t}"]`).innerHTML = h;
+}
+$('#stretch-list').innerHTML = D.stretch.map(e => exHTML(e)).join('');
+['A', 'B', 'H'].forEach(renderWO);
+
+/* ---------- day status + streak ---------- */
+function compute() {
+  const st = stFrac() === 1;
+  const wo = ['A', 'B', 'H'].find(t => woFrac(t) === 1);
+  const move = wo || (L.c.ride && 'ride') || (L.c.rest && 'rest') || (L.c.big && 'big') || null;
+  let done = null;
+  if (st) {
+    if (L.c.big) done = 'big';
+    else if (move && L.c.piano && L.c.mandarin) done = L.c.rest ? 'rest' : 'full';
+  }
+  return { st, move, done };
+}
+function progress() {
+  const r = compute();
+  if (r.st && L.c.big) return 1;
+  const mv = r.move ? 1 : Math.max(...['A', 'B', 'H'].map(woFrac));
+  return (stFrac() + mv + (L.c.piano ? 1 : 0) + (L.c.mandarin ? 1 : 0)) / 4;
+}
+const isDone = k => !!(S.log[k] && S.log[k].done);
+const runFrom = (k, f) => { let n = 0; while (f(k)) { n++; k = shift(k, -1); } return n; };
+const streak = () => isDone(T) ? runFrom(T, isDone) : runFrom(shift(T, -1), isDone);
+const stOk = k => !!(S.log[k] && S.log[k].st);
+const stStreak = () => stOk(T) ? runFrom(T, stOk) : runFrom(shift(T, -1), stOk);
+const mult = s => Math.min(5, 1 + Math.floor(s / 7));
+const used = f => { let n = 0; for (let i = 1; i < 7; i++) { const x = S.log[shift(T, -i)]; if (x && x.c[f]) n++; } return n; };
+const CAPS = { rest: 1, big: 2 };
+const HEAT = ['#f2f2f2', '#fff3b0', '#ffd23f', '#ffa62b', '#ff7a2e', '#ff5b2e', '#ff2e2e', '#d40078'];
+
+function stackHTML(celebrate) {
+  const s = streak(), days = [];
+  let k = isDone(T) ? T : shift(T, -1);
+  for (let i = 0; i < s; i++) { days.unshift(S.log[k].done); k = shift(k, -1); }
+  if (!isDone(T)) days.push('p');
+  const rows = [];
+  for (let i = 0; i < days.length; i += 7) rows.push(days.slice(i, i + 7));
+  const hide = Math.max(0, rows.length - 10);
+  const html = rows.slice(hide).map((r, ri) => {
+    const wi = ri + hide, last = wi === rows.length - 1;
+    return `<div class="row" style="--c:${HEAT[Math.min(wi, HEAT.length - 1)]}">${r.map((d, di) =>
+      `<i class="${d}${celebrate && last && di === r.length - 1 ? ' new' : ''}"></i>`).join('')}</div>`;
+  }).join('');
+  return `<div class="stack">${html}</div>${hide ? `<div class="more">+${hide} weeks below</div>` : ''}`;
+}
+
+/* ---------- refresh UI ---------- */
+function sec(id, done, txt) { const s = $('#s-' + id); s.classList.toggle('done', done); s.querySelector('.ct').textContent = txt; }
+function refresh() {
+  const r = compute();
+  $$('.cb').forEach(c => c.checked = !!L.c[c.dataset.id]);
+  $$('.ex').forEach(x => x.classList.toggle('done', exDone(ALL[x.dataset.ex])));
+  sec('stretch', r.st, Math.round(stFrac() * D.stretch.length) + '/' + D.stretch.length);
+  $('#s-move').classList.toggle('locked', !r.st);
+  const tab = L.tab || suggest();
+  $$('.tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.classList.toggle('fin', woFrac(b.dataset.tab) === 1); });
+  $$('.wo').forEach(w => w.hidden = w.dataset.wo !== tab);
+  sec('move', !!r.move, r.move ? NAMES[r.move] : Math.round(woFrac(tab) * 100) + '%');
+  for (const k in CAPS) {
+    const left = CAPS[k] - used(k);
+    $(`.cb[data-id="${k}"]`).disabled = left <= 0 && !L.c[k];
+    $('#left-' + k).textContent = Math.max(0, left - (L.c[k] ? 1 : 0)) + ' left this week';
+  }
+  const pr = !!(L.c.piano && L.c.mandarin);
+  sec('practice', pr, pr ? 'done' : (L.c.big ? 'not needed today' : (L.c.piano || L.c.mandarin ? '1/2' : '0/2')));
+  $('#s-practice').classList.toggle('waived', !!L.c.big && !pr);
+  sec('rew', !!r.done, r.done ? 'unlocked' : 'locked');
+  $('#rw').innerHTML = S.rewards.map((x, i) => `<li>${esc(x)}<button data-del="${i}" type="button" aria-label="remove">×</button></li>`).join('');
+  $('#bar').style.width = progress() * 100 + '%';
+  header();
+}
+function header() {
+  const s = streak(), m = mult(s), h = new Date().getHours();
+  const pts = Object.values(S.log).reduce((a, x) => a + (x.pts || 0), 0);
+  $('#date').textContent = parse(T).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  $('#streak').textContent = s;
+  $('#mult').textContent = '×' + m;
+  const risk = !isDone(T) && s > 0 && (h >= 19 || h < 3);
+  $('#streak').classList.toggle('risk', risk);
+  $('#sub').innerHTML = [risk ? '<b>At risk. Finish today.</b>' : '', 'best ' + Math.max(S.best || 0, s),
+    pts.toLocaleString() + ' pts', m < 5 ? '×' + (m + 1) + ' in ' + (7 * m - s) + 'd' : 'max multiplier'].filter(Boolean).join(' · ');
+  $('#stackwrap').innerHTML = stackHTML(false);
+  let lost = 0;
+  if (s === 0) {
+    let k = shift(T, -1), i = 0;
+    while (i < 30 && !isDone(k)) { k = shift(k, -1); i++; }
+    if (i < 30) lost = runFrom(k, isDone);
+  }
+  $('#lost').hidden = !lost;
+  if (lost) $('#lost').textContent = `You lost a ${lost}-day streak${mult(lost) > 1 ? ' and your ×' + mult(lost) + ' multiplier' : ''}. Start the stack again today.`;
+}
+function suggest() {
+  const wd = parse(T).getDay();
+  if (![1, 3, 5].includes(wd)) return 'H';
+  for (let i = 1; i < 14; i++) { const x = S.log[shift(T, -i)]; if (x && (x.move === 'A' || x.move === 'B')) return x.move === 'A' ? 'B' : 'A'; }
+  return 'A';
+}
+
+/* ---------- state transitions ---------- */
+const snap = () => { const r = compute(); return { st: r.st, mv: !!r.move, pr: !!(L.c.piano && L.c.mandarin), done: r.done }; };
+let P = snap();
+function update() {
+  const r = compute(), was = L.done || null;
+  L.done = r.done; L.st = r.st ? 1 : 0; L.move = r.move;
+  if (r.done && !was) { const s = streak(); L.pts = 10 * mult(s); S.best = Math.max(S.best || 0, s); }
+  if (!r.done) L.pts = 0;
+  const n = snap();
+  const ev = { day: !P.done && !!n.done, undo: !!P.done && !n.done, sec: (!P.st && n.st) || (!P.mv && n.mv) || (!P.pr && n.pr) };
+  P = n; save(); refresh();
+  return ev;
+}
+
+/* ---------- feel: sound, haptics, sparks ---------- */
+let ac;
+function tone(f, t = 0, d = .14, v = .13, type = 'triangle') {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + t;
+    o.type = type; o.frequency.setValueAtTime(f, s);
+    g.gain.setValueAtTime(.0001, s); g.gain.exponentialRampToValueAtTime(v, s + .008); g.gain.exponentialRampToValueAtTime(.0001, s + d);
+    o.connect(g); g.connect(ac.destination); o.start(s); o.stop(s + d + .05);
+  } catch (e) {}
+}
+const SC = [392, 440, 523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
+const note = p => SC[Math.round(p * (SC.length - 1))];
+const chord = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .06, .4, .11));
+const levelup = () => [784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 1.25 + i * .09, .5, .1, 'sine'));
+const fanfare = () => { [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, i * .075, .26, .12)); [523, 659, 784, 1047].forEach(f => tone(f, .6, 1.6, .07, 'sine')); };
+function haptic() {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(12); return; }
+    const l = document.createElement('label'), i = document.createElement('input');
+    l.setAttribute('aria-hidden', 'true'); l.style.display = 'none';
+    i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i);
+    document.head.appendChild(l); l.click(); l.remove();
+  } catch (e) {}
+}
+function pop(el) {
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  const r = el.getBoundingClientRect();
+  for (let i = 0; i < 10; i++) {
+    const s = document.createElement('i'), a = i / 10 * Math.PI * 2, d = 26 + Math.random() * 14;
+    s.className = 'spark';
+    s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height / 2 + 'px';
+    s.style.setProperty('--x', Math.cos(a) * d + 'px'); s.style.setProperty('--y', Math.sin(a) * d + 'px');
+    document.body.appendChild(s); setTimeout(() => s.remove(), 550);
+  }
+}
+function flash(el, cls = 'flash') { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function feedback(ev, el) {
+  if (ev.day) { celebrate(); return; }
+  if (ev.sec) { chord(); haptic(); if (el) flash(el.closest('section')); return; }
+  if (el && el.dataset.ex) {
+    const e = ALL[el.dataset.ex];
+    if (e && e.s > 1 && exDone(e)) flash(el.closest('.ex'));
+  }
+}
+
+/* ---------- celebration ---------- */
+function confetti() {
+  const c = $('#cv'), x = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight;
+  const cols = ['#ffffff', '#ffd23f', '#ff5b2e', '#ff2e2e'];
+  const P = Array.from({ length: 170 }, () => ({ x: W / 2, y: H * .42, vx: (Math.random() - .5) * 16, vy: -Math.random() * 17 - 4,
+    r: Math.random() * 6.3, vr: (Math.random() - .5) * .4, s: 5 + Math.random() * 7, c: cols[Math.random() * 4 | 0] }));
+  let t = 0;
+  (function f() {
+    x.clearRect(0, 0, W, H);
+    for (const p of P) {
+      p.vy += .42; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .6); x.restore();
+    }
+    if (++t < 200) requestAnimationFrame(f); else x.clearRect(0, 0, W, H);
+  })();
+}
+function celebrate() {
+  const s = streak(), big = L.done === 'big', up = mult(s) > mult(s - 1);
+  $('#wi').innerHTML = `<div class="t">${big ? 'STREAK<br>KEPT' : 'DAY<br>COMPLETE'}</div>
+    <div class="n" id="wn">${s - 1}</div><div class="dim">day streak · ×${mult(s)} · +${L.pts} pts</div>
+    ${stackHTML(true)}
+    ${up ? `<div class="ml">×${mult(s)} MULTIPLIER</div>` : ''}
+    ${S.rewards.length ? `<div class="rw">Unlocked: ${S.rewards.map(esc).join(' · ')}</div>` : ''}
+    <div class="dim" style="margin-top:22px">tap anywhere</div>`;
+  restEnd = 0; $('#rest').className = '';
+  $('#win').classList.add('on');
+  confetti(); fanfare(); if (up) levelup();
+  haptic(); setTimeout(haptic, 120); setTimeout(haptic, 240);
+  setTimeout(() => { const n = $('#wn'); if (n) { n.textContent = s; n.classList.add('bump'); } }, 650);
+}
+
+/* ---------- rest + practice timers ---------- */
+let restEnd = 0;
+function timers() {
+  if (todayKey() !== T) { location.reload(); return; }
+  for (const k of ['piano']) {
+    const b = $('#t-' + k), st = S.timers[k];
+    if (!st) { b.textContent = 'Start 15:00'; b.classList.remove('on'); continue; }
+    const rem = Math.ceil((st + 900e3 - Date.now()) / 1000);
+    if (rem > 0) { b.textContent = 'Stop ' + mmss(rem); b.classList.add('on'); continue; }
+    delete S.timers[k];
+    if (!L.c[k]) { L.c[k] = 1; const ev = update(); feedback(ev, $(`.cb[data-id="${k}"]`)); } else save();
+  }
+  const rb = $('#rest');
+  if (restEnd) {
+    const r = Math.ceil((restEnd - Date.now()) / 1000);
+    if (r > 0) { rb.innerHTML = 'REST ' + mmss(r) + '<small>tap to skip</small>'; rb.className = 'on'; }
+    else { restEnd = 0; rb.innerHTML = 'GO'; rb.className = 'on go'; setTimeout(() => { if (!restEnd) rb.className = ''; }, 1500); }
+  }
+}
+setInterval(timers, 500);
+
+/* ---------- events ---------- */
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (!el.matches('.cb')) return;
+  const id = el.dataset.id;
+  if (el.checked) L.c[id] = 1; else delete L.c[id];
+  haptic();
+  if (el.checked) pop(el);
+  const ev = update();
+  if (!el.checked) return;
+  if (el.dataset.rest && !ev.day && !ev.sec) { restEnd = Date.now() + 90e3; timers(); }
+  feedback(ev, el);
+});
+document.addEventListener('input', e => {
+  if (e.target.matches('.wt')) { S.wt[e.target.dataset.w] = e.target.value; save(); }
+});
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.closest('#win')) { $('#win').classList.remove('on'); return; }
+  if (t.closest('#rest')) { restEnd = 0; $('#rest').className = ''; return; }
+  if (t.matches('.tabs button')) { L.tab = t.dataset.tab; save(); refresh(); haptic(); return; }
+  if (t.matches('.sw')) {
+    const k = t.dataset.slot; S.slot[k] = (S.slot[k] || 0) + 1;
+    renderWO('A'); renderWO('B'); update(); haptic(); return;
+  }
+  if (t.matches('.tm')) {
+    e.preventDefault();
+    const k = t.dataset.t;
+    if (S.timers[k]) delete S.timers[k]; else S.timers[k] = Date.now();
+    haptic(); save(); timers(); return;
+  }
+  if (t.dataset.del !== undefined) { S.rewards.splice(+t.dataset.del, 1); save(); refresh(); return; }
+  if (t.id === 'bk') {
+    $('#iobox').hidden = false; $('#io').value = JSON.stringify(S); $('#io').select();
+    try { navigator.clipboard.writeText(JSON.stringify(S)).then(() => $('#iomsg').textContent = 'Copied. Paste it into Notes to keep it safe.', () => $('#iomsg').textContent = 'Copy the text above and keep it in Notes.'); } catch (x) {}
+    return;
+  }
+  if (t.id === 'rs') { $('#iobox').hidden = false; $('#io').value = ''; $('#io').focus(); $('#iomsg').textContent = 'Paste a backup above, then load it.'; return; }
+  if (t.id === 'iogo') {
+    try { const o = JSON.parse($('#io').value); if (!o || !o.log) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); location.reload(); }
+    catch (x) { $('#iomsg').textContent = 'That doesn’t look like a backup.'; }
+  }
+});
+$('#rf').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('#ri').value.trim(); if (!v) return;
+  S.rewards.push(v); $('#ri').value = ''; save(); refresh();
+});
+
+update();
+timers();
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+}
+</script>
+</body>
+</html>
